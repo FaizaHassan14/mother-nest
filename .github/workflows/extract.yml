@@ -1,0 +1,55 @@
+name: Extract Mother Nest archive
+on:
+  push:
+    paths:
+      - mother-nest-php.zip
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract archive and clean up
+        run: |
+          python3 - <<'PY'
+          import zipfile, pathlib, shutil
+          root = pathlib.Path('.')
+          with zipfile.ZipFile('mother-nest-php.zip') as z:
+              print('\n'.join(z.namelist()))
+              z.extractall('__extracted__')
+          src = pathlib.Path('__extracted__')
+          items = [p for p in src.iterdir()]
+          while len(items) == 1 and items[0].is_dir():
+              src = items[0]
+              items = list(src.iterdir())
+          for p in items:
+              if p.name == '__MACOSX':
+                  continue
+              dest = root / p.name
+              if dest.exists():
+                  if dest.is_dir():
+                      shutil.rmtree(dest)
+                  else:
+                      dest.unlink()
+              shutil.move(str(p), str(dest))
+          shutil.rmtree('__extracted__', ignore_errors=True)
+          for p in root.rglob('*.html'):
+              if '.git' not in p.parts:
+                  p.unlink()
+                  print('removed .html file:', p)
+          for p in root.rglob('__MACOSX'):
+              shutil.rmtree(p, ignore_errors=True)
+          pathlib.Path('mother-nest-php.zip').unlink(missing_ok=True)
+          shutil.rmtree('.github', ignore_errors=True)
+          print('extraction done')
+          PY
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Add Mother Nest PHP site files" || echo "Nothing to commit"
+          git push
